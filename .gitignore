@@ -13,3 +13,6 @@ data/raw/*
 !data/raw/.gitkeep
 .DS_Store
 mlflow.db
+data/monitoring/
+data/processed/chunks_meta.json
+data/processed/.chunks.sha256
