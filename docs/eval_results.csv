@@ -1,0 +1,3 @@
+system,bleu,rouge1,rouge2,rougeL,avg_latency_ms,idk_rate,recall_at_1,recall_at_k
+rag,6.35,0.3496,0.1571,0.2408,12076.2,0.08,0.96,0.96
+baseline,0.0,0.0522,0.0118,0.0472,892.4,0.0,,
