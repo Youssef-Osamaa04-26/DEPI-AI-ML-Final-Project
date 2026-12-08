@@ -1,0 +1,17 @@
+{"question": "I forgot my password, how can I reset it?", "gold_source": "faq_password_reset", "gold_span": "forgot password"}
+{"question": "How long is the password reset link valid?", "gold_source": "faq_password_reset", "gold_span": "15 minutes"}
+{"question": "How do I save backup codes for 2FA?", "gold_source": "faq_two_factor_auth", "gold_span": "10 backup recovery codes"}
+{"question": "How long can carrier tracking updates take to appear?", "gold_source": "faq_order_tracking", "gold_span": "24 hours"}
+{"question": "What is your 30-day return policy for digital downloads?", "gold_source": "faq_refund_policy", "gold_span": "non-refundable"}
+{"question": "How many business days does it take to get my money back?", "gold_source": "faq_refund_policy", "gold_span": "5 to 7 business days"}
+{"question": "Within how many hours can I cancel an order for free?", "gold_source": "faq_cancel_order", "gold_span": "2 hours"}
+{"question": "How do I change my delivery address before shipping?", "gold_source": "faq_change_address", "gold_span": "edit delivery address"}
+{"question": "Within how many hours must I report a damaged item?", "gold_source": "faq_damaged_item", "gold_span": "48 hours"}
+{"question": "Is cash on delivery available and what is the order limit?", "gold_source": "faq_payment_methods", "gold_span": "200 usd"}
+{"question": "Where do I download my PDF tax invoice?", "gold_source": "faq_billing_invoice", "gold_span": "download pdf"}
+{"question": "How early must I cancel my subscription before renewal?", "gold_source": "faq_subscription_cancel", "gold_span": "24 hours before"}
+{"question": "Can I combine promo codes with clearance bundles?", "gold_source": "faq_promo_codes", "gold_span": "clearance bundles"}
+{"question": "How many business days does international DHL shipping take?", "gold_source": "faq_international_shipping", "gold_span": "5 to 10 business days"}
+{"question": "Does the 12-month warranty cover water or liquid damage?", "gold_source": "faq_warranty_claim", "gold_span": "liquid damage"}
+{"question": "How long is the grace period before account deletion is permanent?", "gold_source": "faq_account_deletion", "gold_span": "14-day grace period"}
+{"question": "What hours are live human customer support agents online?", "gold_source": "faq_live_agent_hours", "gold_span": "8:00 am to 10:00 pm"}
