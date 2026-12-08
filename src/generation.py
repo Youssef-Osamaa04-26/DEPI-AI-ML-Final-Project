@@ -75,12 +75,26 @@ def _is_garbage(text: str) -> bool:
     return not any(ch.isalpha() for ch in text)
 
 
-def answer(query: str, k: int = 4, use_rag: bool = True) -> Answer:
+def answer(
+    query: str,
+    k: int = 4,
+    use_rag: bool = True,
+    exclude_records: set[str] | None = None,
+) -> Answer:
+    """exclude_records: chunk-id prefixes (e.g. {"faq_00012"}) to leave out of the
+    retrieved context. Used only by evaluation, so a test question can't retrieve
+    its own record from the index (no leakage). Normal callers ignore it."""
     _load_model()  # load before the timer, so latency_ms excludes the one-time model load
     start = time.perf_counter()
 
     if use_rag:
-        chunks = retrieve(query, k)
+        if exclude_records:
+            pool = retrieve(query, k + len(exclude_records))
+            chunks = [
+                c for c in pool if c["chunk_id"].rsplit("_", 1)[0] not in exclude_records
+            ][:k]
+        else:
+            chunks = retrieve(query, k)
         prompt = RAG_PROMPT.format(context=_build_context(chunks), question=query)
     else:
         chunks = []
