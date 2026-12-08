@@ -1,0 +1,105 @@
+"""Generation: answer(query, k, use_rag) -> Answer.  Owner: Youssef.
+
+use_rag=True  -> retrieve top-k chunks, build a grounded prompt, generate.
+use_rag=False -> baseline: same model, no retrieved context.
+
+Env vars:
+  GEN_MODEL=google/flan-t5-base      (use google/flan-t5-small if CPU is too slow)
+  USE_MOCK_RETRIEVER=1               (use the mock retrieve() from interfaces.py,
+                                      handy until chunks.jsonl + the index exist)
+"""
+import os
+import time
+from functools import lru_cache
+
+from src.interfaces import Answer, RetrievedChunk
+from src import interfaces as _mock
+
+if os.getenv("USE_MOCK_RETRIEVER") == "1":
+    retrieve = _mock.retrieve
+else:
+    from src.retrieval import retrieve
+
+MODEL_NAME = os.getenv("GEN_MODEL", "google/flan-t5-base")
+MAX_NEW_TOKENS = 128
+MAX_INPUT_TOKENS = 1024
+
+FALLBACK = "I don't know based on the available information."
+
+RAG_PROMPT = (
+    "You are a customer support assistant. Answer the question using ONLY the "
+    "context below. If the answer is not in the context, reply exactly: "
+    f"\"{FALLBACK}\"\n\n"
+    "Context:\n{context}\n\n"
+    "Question: {question}\n"
+    "Answer:"
+)
+
+BASELINE_PROMPT = (
+    "You are a customer support assistant. Answer the question briefly.\n\n"
+    "Question: {question}\n"
+    "Answer:"
+)
+
+
+@lru_cache(maxsize=1)
+def _load_model():
+    """Load tokenizer + model once (first call is slow, later calls are fast)."""
+    from transformers import AutoModelForSeq2SeqLM, AutoTokenizer
+
+    tokenizer = AutoTokenizer.from_pretrained(MODEL_NAME)
+    model = AutoModelForSeq2SeqLM.from_pretrained(MODEL_NAME)
+    model.eval()
+    return tokenizer, model
+
+
+def _generate(prompt: str) -> str:
+    import torch
+
+    tokenizer, model = _load_model()
+    inputs = tokenizer(
+        prompt, return_tensors="pt", truncation=True, max_length=MAX_INPUT_TOKENS
+    )
+    with torch.no_grad():
+        output = model.generate(**inputs, max_new_tokens=MAX_NEW_TOKENS, num_beams=2)
+    return tokenizer.decode(output[0], skip_special_tokens=True).strip()
+
+
+def _build_context(chunks: list[RetrievedChunk]) -> str:
+    # No "[1]" numbering: the small model tends to copy those numbers as its answer.
+    return "\n\n".join(c["text"] for c in chunks)
+
+
+def _is_garbage(text: str) -> bool:
+    """True for empty answers or ones with no real words, e.g. "[3]" or "..."."""
+    return not any(ch.isalpha() for ch in text)
+
+
+def answer(query: str, k: int = 4, use_rag: bool = True) -> Answer:
+    _load_model()  # load before the timer, so latency_ms excludes the one-time model load
+    start = time.perf_counter()
+
+    if use_rag:
+        chunks = retrieve(query, k)
+        prompt = RAG_PROMPT.format(context=_build_context(chunks), question=query)
+    else:
+        chunks = []
+        prompt = BASELINE_PROMPT.format(question=query)
+
+    text = _generate(prompt)
+    if _is_garbage(text):
+        text = FALLBACK
+    latency_ms = (time.perf_counter() - start) * 1000
+
+    return {"answer": text, "sources": chunks, "latency_ms": round(latency_ms, 1)}
+
+
+if __name__ == "__main__":
+    import json
+    import sys
+
+    q = " ".join(sys.argv[1:]) or "How do I reset my password?"
+    print("=== RAG ===")
+    print(json.dumps(answer(q, use_rag=True), indent=2, ensure_ascii=False))
+    print("=== BASELINE ===")
+    print(json.dumps(answer(q, use_rag=False), indent=2, ensure_ascii=False))
