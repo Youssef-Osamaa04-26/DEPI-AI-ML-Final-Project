@@ -1,0 +1,16 @@
+# Runtime dependencies of the API container, kept small on purpose.
+# The full requirements.txt also holds streamlit, jupyter, mlflow, ... which the API does NOT need,
+# and installing all of it would make the image several GB.
+fastapi
+uvicorn
+pydantic
+python-dotenv
+
+# --- Uncomment when the real pipeline (src/retrieval.py + src/generation.py) is merged ---
+# --- and match it with what those two files actually import. CPU-only torch = much smaller image. ---
+# --extra-index-url https://download.pytorch.org/whl/cpu
+# numpy
+# torch
+# transformers
+# sentence-transformers
+# faiss-cpu

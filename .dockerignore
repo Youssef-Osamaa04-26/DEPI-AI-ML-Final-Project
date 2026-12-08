@@ -1,0 +1,23 @@
+# Keep the image small and never ship secrets
+.git
+.gitignore
+.venv
+venv
+__pycache__
+*.pyc
+.ipynb_checkpoints
+.DS_Store
+.env
+.env.*
+
+# Not needed to run the API
+notebooks
+dashboard
+docs
+tests
+mlruns
+mlartifacts
+mlflow.db
+data/raw
+data/eval
+data/monitoring
