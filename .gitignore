@@ -12,3 +12,5 @@ chroma_db/
 data/raw/*
 !data/raw/.gitkeep
 .DS_Store
+mlflow.db
+data/monitoring/
