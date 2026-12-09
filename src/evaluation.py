@@ -23,7 +23,7 @@ import statistics
 from collections import defaultdict
 from pathlib import Path
 
-from src.generation import FALLBACK, MODEL_NAME, answer
+from src.generation import FALLBACK, MAX_NEW_TOKENS, MODEL_NAME, NUM_BEAMS, answer
 
 ROOT = Path(__file__).resolve().parent.parent
 CHUNKS = ROOT / "data" / "processed" / "chunks.jsonl"
@@ -144,6 +144,7 @@ def summarize(records: list[dict]) -> dict[str, dict]:
             "rouge2": round(statistics.mean(s["rouge2"].fmeasure for s in scores), 4),
             "rougeL": round(statistics.mean(s["rougeL"].fmeasure for s in scores), 4),
             "avg_latency_ms": round(statistics.mean(r[f"{system}_latency_ms"] for r in records), 1),
+            "p50_latency_ms": round(statistics.median(r[f"{system}_latency_ms"] for r in records), 1),
             "idk_rate": round(sum(h == FALLBACK for h in hyps) / len(hyps), 3),
         }
     out["rag"]["recall_at_1"] = round(statistics.mean(r["hit_at_1"] for r in records), 3)
@@ -156,7 +157,7 @@ def summarize(records: list[dict]) -> dict[str, dict]:
 def save(records: list[dict], summary: dict[str, dict]) -> None:
     RESULTS.parent.mkdir(parents=True, exist_ok=True)
     fields = ["system", "bleu", "rouge1", "rouge2", "rougeL",
-              "avg_latency_ms", "idk_rate", "recall_at_1", "recall_at_k"]
+              "avg_latency_ms", "p50_latency_ms", "idk_rate", "recall_at_1", "recall_at_k"]
     with RESULTS.open("w", newline="", encoding="utf-8") as f:
         writer = csv.DictWriter(f, fieldnames=fields, restval="")
         writer.writeheader()
@@ -169,14 +170,18 @@ def save(records: list[dict], summary: dict[str, dict]) -> None:
 
 
 def print_table(summary: dict[str, dict]) -> None:
-    cols = ["bleu", "rouge1", "rouge2", "rougeL", "avg_latency_ms", "idk_rate",
-            "recall_at_1", "recall_at_k"]
-    print("\n" + "system".ljust(10) + "".join(c.rjust(16) for c in cols))
-    for system, m in summary.items():
-        print(system.ljust(10) + "".join(str(m.get(c, "-")).rjust(16) for c in cols))
+    metrics = ["bleu", "rouge1", "rouge2", "rougeL", "avg_latency_ms",
+               "p50_latency_ms", "idk_rate", "recall_at_1", "recall_at_k"]
+    print("\n" + "metric".ljust(18) + "rag".rjust(12) + "baseline".rjust(12))
+    for name in metrics:
+        print(
+            name.ljust(18)
+            + str(summary["rag"].get(name, "-")).rjust(12)
+            + str(summary["baseline"].get(name, "-")).rjust(12)
+        )
 
 
-def log_mlflow(summary: dict[str, dict], k: int, n: int) -> None:
+def log_mlflow(summary: dict[str, dict], k: int, n: int, tag: str = "") -> None:
     try:
         import mlflow
     except ImportError:
@@ -184,13 +189,15 @@ def log_mlflow(summary: dict[str, dict], k: int, n: int) -> None:
         return
     mlflow.set_experiment("rag-vs-baseline")
     for system, metrics in summary.items():
-        with mlflow.start_run(run_name=system):
+        with mlflow.start_run(run_name=f"{system}-{tag}" if tag else system):
             mlflow.log_params(
                 {
                     "use_rag": system == "rag",
                     "k": k,
                     "n_questions": n,
                     "model_name": MODEL_NAME,
+                    "num_beams": NUM_BEAMS,
+                    "max_new_tokens": MAX_NEW_TOKENS,
                     "chunk_size": os.getenv("CHUNK_SIZE", "see ingestion.py"),
                 }
             )
@@ -202,9 +209,15 @@ def log_mlflow(summary: dict[str, dict], k: int, n: int) -> None:
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--n", type=int, default=50, help="number of test questions")
-    parser.add_argument("--k", type=int, default=4, help="chunks retrieved per question")
+    parser.add_argument("--k", type=int, default=2, help="chunks retrieved per question")
     parser.add_argument("--rebuild", action="store_true", help="rebuild eval_set.jsonl")
+    parser.add_argument("--tag", default="", help="experiment name; saves docs/eval_*_<tag>.csv")
     args = parser.parse_args()
+
+    global RESULTS, DETAILS
+    if args.tag:  # experiments don't overwrite the committed result files
+        RESULTS = ROOT / "docs" / f"eval_results_{args.tag}.csv"
+        DETAILS = ROOT / "docs" / f"eval_details_{args.tag}.csv"
 
     rows = load_eval_set(args.n, args.rebuild)
     records = run(rows, args.k)
@@ -212,7 +225,7 @@ def main() -> None:
     save(records, summary)
     print_table(summary)
     print(f"\nSaved: {RESULTS}\n       {DETAILS}\n       {EVAL_SET}")
-    log_mlflow(summary, args.k, len(rows))
+    log_mlflow(summary, args.k, len(rows), args.tag)
 
 
 if __name__ == "__main__":

@@ -21,14 +21,17 @@ else:
     from src.retrieval import retrieve
 
 MODEL_NAME = os.getenv("GEN_MODEL", "google/flan-t5-base")
-MAX_NEW_TOKENS = 128
+MAX_NEW_TOKENS = int(os.getenv("GEN_MAX_NEW_TOKENS", "64"))
+NUM_BEAMS = int(os.getenv("GEN_BEAMS", "1"))  # 1 = greedy (fast); 2+ = beam search (slower)
+MIN_NEW_TOKENS = int(os.getenv("GEN_MIN_NEW_TOKENS", "10"))  # avoids one-line non-answers
 MAX_INPUT_TOKENS = 1024
 
 FALLBACK = "I don't know based on the available information."
 
 RAG_PROMPT = (
-    "You are a customer support assistant. Answer the question using ONLY the "
-    "context below. If the answer is not in the context, reply exactly: "
+    "You are a customer support assistant. Reply to the customer's question in "
+    "2-3 sentences, based on the information in the context below. If the "
+    "context is about a different topic and does not help, reply exactly: "
     f"\"{FALLBACK}\"\n\n"
     "Context:\n{context}\n\n"
     "Question: {question}\n"
@@ -61,7 +64,13 @@ def _generate(prompt: str) -> str:
         prompt, return_tensors="pt", truncation=True, max_length=MAX_INPUT_TOKENS
     )
     with torch.no_grad():
-        output = model.generate(**inputs, max_new_tokens=MAX_NEW_TOKENS, num_beams=2)
+        output = model.generate(
+            **inputs,
+            max_new_tokens=MAX_NEW_TOKENS,
+            min_new_tokens=MIN_NEW_TOKENS,
+            num_beams=NUM_BEAMS,
+            no_repeat_ngram_size=3,  # stops loops like "I'm sorry to hear that." x12
+        )
     return tokenizer.decode(output[0], skip_special_tokens=True).strip()
 
 
@@ -77,7 +86,7 @@ def _is_garbage(text: str) -> bool:
 
 def answer(
     query: str,
-    k: int = 4,
+    k: int = 2,  # recall@1 ~ recall@4 in our eval, and a shorter prompt is faster
     use_rag: bool = True,
     exclude_records: set[str] | None = None,
 ) -> Answer:
