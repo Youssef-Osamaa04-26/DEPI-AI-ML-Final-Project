@@ -39,7 +39,7 @@ RAG_PROMPT = (
 )
 
 BASELINE_PROMPT = (
-    "You are a customer support assistant. Answer the question briefly.\n\n"
+    "Reply to the customer's question in 2-3 sentences.\n\n"
     "Question: {question}\n"
     "Answer:"
 )
