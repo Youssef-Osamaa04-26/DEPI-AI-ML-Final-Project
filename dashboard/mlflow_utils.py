@@ -23,7 +23,8 @@ import pandas as pd
 PARAM_KEYS = ("chunk_size", "k", "model_name", "use_rag")
 METRIC_KEYS = ("bleu", "rouge1", "rouge2", "rougeL", "recall_at_k", "avg_latency_ms")
 
-EXPERIMENT_NAME = "rag-customer-support"
+# Same experiment name as src/evaluation.py (Youssef) so everything lands in one place.
+EXPERIMENT_NAME = "rag-vs-baseline"
 
 # Always store the DB in the project root, whatever folder the script runs from.
 ROOT = Path(__file__).resolve().parent.parent
@@ -53,24 +54,35 @@ def log_run(params: dict, metrics: dict, run_name: str | None = None) -> str:
         return run.info.run_id
 
 
+def log_result_row(system: str, row: dict, tag: str, source: str) -> str | None:
+    """Import ONE row of an evaluation CSV (system = rag / baseline) as an MLflow run.
+
+    Used by dashboard/import_results.py. Only values that exist in the CSV are logged
+    (nothing is invented). Returns the run_id, or None if a run with that name exists.
+    """
+    _setup()
+    run_name = f"{system}-{tag}"
+    existing = mlflow.search_runs(experiment_names=[EXPERIMENT_NAME],
+                                  filter_string=f"tags.mlflow.runName = '{run_name}'")
+    if not existing.empty:
+        return None
+    metrics = {k: float(v) for k, v in row.items() if k != "system" and pd.notna(v)}
+    with mlflow.start_run(run_name=run_name) as run:
+        mlflow.log_params({"use_rag": str(system == "rag"), "experiment": tag, "source_file": source})
+        mlflow.log_metrics(metrics)
+        return run.info.run_id
+
+
 def load_runs() -> pd.DataFrame:
     """Return all runs as a clean DataFrame (one row per run). Used by the dashboard."""
     _setup()
     df = mlflow.search_runs(experiment_names=[EXPERIMENT_NAME])
     if df.empty:
         return df
+    df = df.rename(columns={"tags.mlflow.runName": "run_name"})
     df = df.rename(columns=lambda c: c.split(".", 1)[1] if c.startswith(("params.", "metrics.")) else c)
-    keep = ["run_id", "start_time", *PARAM_KEYS, *METRIC_KEYS]
-    return df[[c for c in keep if c in df.columns]].sort_values("start_time")
-
-
-if __name__ == "__main__":
-    # Quick test: logs one RAG run and one baseline run with mock numbers.
-    common = {"chunk_size": 300, "k": 4, "model_name": "flan-t5-base"}
-    log_run({**common, "use_rag": True},
-            {"bleu": 14.2, "rouge1": 0.45, "rouge2": 0.21, "rougeL": 0.40,
-             "recall_at_k": 0.82, "avg_latency_ms": 1100.0})
-    log_run({**common, "use_rag": False},
-            {"bleu": 6.1, "rouge1": 0.28, "rouge2": 0.09, "rougeL": 0.25,
-             "recall_at_k": 0.0, "avg_latency_ms": 600.0})
-    print(load_runs())
+    keep = [c for c in df.columns
+            if c in ("run_id", "run_name", "start_time") or c in PARAM_KEYS or c in METRIC_KEYS
+            or c in ("experiment", "p50_latency_ms", "idk_rate", "recall_at_1", "n_questions",
+                     "num_beams", "max_new_tokens")]
+    return df[keep].sort_values("start_time")
