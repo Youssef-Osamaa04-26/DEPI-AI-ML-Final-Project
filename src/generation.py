@@ -21,7 +21,7 @@ else:
     from src.retrieval import retrieve
 
 MODEL_NAME = os.getenv("GEN_MODEL", "google/flan-t5-base")
-MAX_NEW_TOKENS = int(os.getenv("GEN_MAX_NEW_TOKENS", "64"))
+MAX_NEW_TOKENS = int(os.getenv("GEN_MAX_NEW_TOKENS", "128"))
 NUM_BEAMS = int(os.getenv("GEN_BEAMS", "1"))  # 1 = greedy (fast); 2+ = beam search (slower)
 MIN_NEW_TOKENS = int(os.getenv("GEN_MIN_NEW_TOKENS", "10"))  # avoids one-line non-answers
 MAX_INPUT_TOKENS = 1024
@@ -81,6 +81,16 @@ def _build_context(chunks: list[RetrievedChunk]) -> str:
     return "\n\n".join(c["text"][:MAX_CHUNK_CHARS] for c in chunks)
 
 
+def _trim_to_sentence(text: str) -> str:
+    """Cut a reply that stopped mid-sentence back to its last full sentence."""
+    import re as _re
+    t = text.strip()
+    ends = list(_re.finditer(r"(?<!\d)[.!?](?=\s|$)", t))
+    if not ends or t[-1] in ".!?":
+        return t
+    return t[: ends[-1].end()]
+
+
 def _is_garbage(text: str) -> bool:
     """True for empty answers or ones with no real words, e.g. "[3]" or "..."."""
     return not any(ch.isalpha() for ch in text)
@@ -124,6 +134,8 @@ def answer(
     text = _generate(prompt)
     if _is_garbage(text):
         text = FALLBACK
+    else:
+        text = _trim_to_sentence(text)
     latency_ms = (time.perf_counter() - start) * 1000
 
     return {"answer": text, "sources": chunks, "latency_ms": round(latency_ms, 1)}
