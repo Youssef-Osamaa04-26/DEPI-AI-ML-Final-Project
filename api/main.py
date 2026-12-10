@@ -81,7 +81,7 @@ answer_fn, PIPELINE_MODE = load_pipeline()
 
 class AskRequest(BaseModel):
     question: str = Field(..., min_length=1, max_length=1000, examples=["How do I reset my password?"])
-    k: int = Field(4, ge=1, le=10, description="How many chunks to retrieve")
+    k: int = Field(2, ge=1, le=10, description="How many chunks to retrieve")
     use_rag: bool = Field(True, description="false = baseline model without retrieval")
 
     @field_validator("question")
