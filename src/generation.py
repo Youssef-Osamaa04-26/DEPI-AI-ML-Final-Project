@@ -25,6 +25,8 @@ MAX_NEW_TOKENS = int(os.getenv("GEN_MAX_NEW_TOKENS", "64"))
 NUM_BEAMS = int(os.getenv("GEN_BEAMS", "1"))  # 1 = greedy (fast); 2+ = beam search (slower)
 MIN_NEW_TOKENS = int(os.getenv("GEN_MIN_NEW_TOKENS", "10"))  # avoids one-line non-answers
 MAX_INPUT_TOKENS = 1024
+MAX_CHUNK_CHARS = int(os.getenv("MAX_CHUNK_CHARS", "700"))
+MIN_SCORE = float(os.getenv("MIN_RETRIEVAL_SCORE", "0.40"))  # below this: refuse, no generation
 
 FALLBACK = "I don't know based on the available information."
 
@@ -76,12 +78,19 @@ def _generate(prompt: str) -> str:
 
 def _build_context(chunks: list[RetrievedChunk]) -> str:
     # No "[1]" numbering: the small model tends to copy those numbers as its answer.
-    return "\n\n".join(c["text"] for c in chunks)
+    return "\n\n".join(c["text"][:MAX_CHUNK_CHARS] for c in chunks)
 
 
 def _is_garbage(text: str) -> bool:
     """True for empty answers or ones with no real words, e.g. "[3]" or "..."."""
     return not any(ch.isalpha() for ch in text)
+
+
+RAG_PROMPT = (
+    "You are a customer support assistant. Reply to the customer's question in "
+    "2-3 sentences, based on the information in the context below.\n\n"
+    "Context:\n{context}\n\nQuestion: {question}\nAnswer:"
+)
 
 
 def answer(
@@ -104,6 +113,9 @@ def answer(
             ][:k]
         else:
             chunks = retrieve(query, k)
+        if not chunks or chunks[0]["score"] < MIN_SCORE:
+            ms = (time.perf_counter() - start) * 1000
+            return {"answer": FALLBACK, "sources": chunks, "latency_ms": round(ms, 1)}
         prompt = RAG_PROMPT.format(context=_build_context(chunks), question=query)
     else:
         chunks = []
