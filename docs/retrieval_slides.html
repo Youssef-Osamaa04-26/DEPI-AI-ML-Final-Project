@@ -1,0 +1,821 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Retrieval & Experiments — BoRHoM | Customer Support RAG Chatbot</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <style>
+    :root {
+      --navy: #0F1B2B;
+      --navy-card: #172538;
+      --navy-border: rgba(255, 255, 255, 0.08);
+      --cream: #F5F2EB;
+      --white: #FFFFFF;
+      --teal: #14A08F;
+      --teal-soft: rgba(20, 160, 143, 0.14);
+      --amber: #E09F3E;
+      --text-dark: #0F1B2B;
+      --text-dark-muted: #475569;
+      --text-light: #F5F2EB;
+      --text-light-muted: #9FB0C7;
+      --font-head: 'Space Grotesk', system-ui, -apple-system, sans-serif;
+      --font-body: 'Inter', system-ui, -apple-system, sans-serif;
+    }
+
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    body {
+      background: #080E17;
+      font-family: var(--font-body);
+      overflow: hidden;
+      height: 100vh;
+      width: 100vw;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .progress-bar {
+      position: fixed;
+      top: 0;
+      left: 0;
+      height: 4px;
+      background: var(--teal);
+      transition: width 0.3s ease;
+      z-index: 1000;
+    }
+
+    /* 16:9 locked deck */
+    .slide-deck {
+      position: relative;
+      width: min(100vw, calc(100vh * 16 / 9));
+      height: min(100vh, calc(100vw * 9 / 16));
+      box-shadow: 0 24px 80px rgba(0, 0, 0, 0.55);
+      overflow: hidden;
+    }
+
+    .slide {
+      position: absolute;
+      inset: 0;
+      padding: 6.5% 6.5% 7.5% 6.5%;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      opacity: 0;
+      visibility: hidden;
+      transition: opacity 0.3s ease;
+      overflow: hidden;
+    }
+
+    .slide.active {
+      opacity: 1;
+      visibility: visible;
+    }
+
+    .slide-dark {
+      background: var(--navy);
+      color: var(--text-light);
+    }
+
+    .slide-light {
+      background: var(--cream);
+      color: var(--text-dark);
+    }
+
+    .kicker {
+      font-size: clamp(11px, 1.15vw, 15px);
+      font-weight: 700;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      margin-bottom: 0.9rem;
+    }
+
+    .slide-dark .kicker { color: var(--amber); }
+    .slide-light .kicker { color: var(--teal); }
+
+    h1 {
+      font-family: var(--font-head);
+      font-size: clamp(28px, 3.6vw, 52px);
+      font-weight: 700;
+      line-height: 1.12;
+      letter-spacing: -0.02em;
+    }
+
+    .subtitle {
+      margin-top: 0.65rem;
+      font-size: clamp(13px, 1.35vw, 18px);
+      line-height: 1.45;
+    }
+    .slide-dark .subtitle { color: var(--text-light-muted); }
+    .slide-light .subtitle { color: var(--text-dark-muted); }
+
+    .slide-body {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      margin-top: 1.6rem;
+    }
+
+    .slide-footer {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: clamp(11px, 1vw, 13px);
+      opacity: 0.65;
+      margin-top: 1rem;
+    }
+
+    /* Slide 1: 4 cards grid (matches team deck Slide 7) */
+    .cards-4 {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 1.25rem;
+    }
+
+    .dark-card {
+      background: var(--navy-card);
+      border: 1px solid var(--navy-border);
+      border-radius: 16px;
+      padding: 1.5rem 1.35rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.6rem;
+    }
+
+    .dark-card .card-label {
+      font-size: clamp(11px, 1vw, 13px);
+      font-weight: 700;
+      color: var(--amber);
+      letter-spacing: 0.04em;
+    }
+
+    .dark-card .card-metric {
+      font-family: var(--font-head);
+      font-size: clamp(20px, 2.1vw, 30px);
+      font-weight: 700;
+      color: var(--text-light);
+      line-height: 1.15;
+    }
+
+    .dark-card .card-desc {
+      font-size: clamp(12px, 1.1vw, 15px);
+      color: var(--text-light-muted);
+      line-height: 1.45;
+      margin-top: 0.25rem;
+    }
+
+    .highlight-strip {
+      margin-top: 1.35rem;
+      background: rgba(20, 160, 143, 0.12);
+      border-left: 4px solid var(--teal);
+      border-radius: 10px;
+      padding: 0.9rem 1.2rem;
+      font-size: clamp(12px, 1.15vw, 15px);
+      color: var(--text-light);
+      display: flex;
+      justify-content: space-between;
+      gap: 1rem;
+      flex-wrap: wrap;
+    }
+
+    .highlight-strip strong { color: var(--teal); }
+
+    /* Slide 2: Pipeline + 3 light cards */
+    .pipeline {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.65rem;
+      margin-bottom: 1.5rem;
+    }
+
+    .pipe-box {
+      flex: 1;
+      background: var(--navy);
+      color: var(--text-light);
+      border-radius: 14px;
+      padding: 1.1rem 0.9rem;
+      text-align: center;
+      min-height: 104px;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      gap: 0.35rem;
+    }
+
+    .pipe-box.accent {
+      background: var(--teal);
+      color: #06211E;
+    }
+
+    .pipe-box .pipe-title {
+      font-family: var(--font-head);
+      font-size: clamp(13px, 1.3vw, 18px);
+      font-weight: 700;
+    }
+
+    .pipe-box .pipe-sub {
+      font-size: clamp(11px, 0.95vw, 13px);
+      opacity: 0.85;
+      line-height: 1.3;
+    }
+
+    .pipe-arrow {
+      font-size: clamp(16px, 1.8vw, 24px);
+      color: var(--amber);
+      font-weight: 700;
+      flex-shrink: 0;
+    }
+
+    .cards-3 {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 1.25rem;
+    }
+
+    .light-card {
+      background: var(--white);
+      border-radius: 16px;
+      padding: 1.35rem 1.4rem;
+      box-shadow: 0 4px 18px rgba(15, 27, 43, 0.05);
+      display: flex;
+      flex-direction: column;
+      gap: 0.45rem;
+    }
+
+    .light-card .card-label {
+      font-size: clamp(11px, 1vw, 13px);
+      font-weight: 700;
+      color: var(--teal);
+    }
+
+    .light-card .card-title {
+      font-family: var(--font-head);
+      font-size: clamp(16px, 1.5vw, 21px);
+      font-weight: 700;
+      color: var(--text-dark);
+    }
+
+    .light-card .card-desc {
+      font-size: clamp(12px, 1.05vw, 14.5px);
+      color: var(--text-dark-muted);
+      line-height: 1.45;
+    }
+
+    code {
+      font-family: 'Cascadia Code', 'Fira Code', Consolas, monospace;
+      font-size: 0.9em;
+      padding: 0.1em 0.35em;
+      border-radius: 5px;
+    }
+    .slide-dark code { background: rgba(255, 255, 255, 0.1); color: #FDE68A; }
+    .slide-light code { background: rgba(15, 27, 43, 0.07); color: #0F1B2B; }
+
+    /* Slide 3: Chart + compact table + k callout */
+    .split-60-40 {
+      display: grid;
+      grid-template-columns: 1.45fr 1fr;
+      gap: 1.8rem;
+      align-items: center;
+    }
+
+    .chart-card {
+      background: var(--navy-card);
+      border: 1px solid var(--navy-border);
+      border-radius: 16px;
+      padding: 1.2rem 1.3rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.9rem;
+    }
+
+    .chart-wrap {
+      position: relative;
+      height: clamp(170px, 27vh, 240px);
+      width: 100%;
+    }
+
+    table.compact-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: clamp(11px, 0.98vw, 13.5px);
+    }
+
+    .slide-dark table.compact-table th,
+    .slide-dark table.compact-table td {
+      padding: 0.42rem 0.6rem;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.09);
+      text-align: right;
+    }
+    .slide-dark table.compact-table th:first-child,
+    .slide-dark table.compact-table td:first-child { text-align: left; }
+    .slide-dark table.compact-table th { color: var(--text-light-muted); font-weight: 600; }
+    .slide-dark table.compact-table tr.row-hi td { color: var(--teal); font-weight: 700; }
+
+    .callout-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 1.1rem;
+    }
+
+    .big-stat {
+      font-family: var(--font-head);
+      font-size: clamp(42px, 5vw, 72px);
+      font-weight: 700;
+      color: var(--teal);
+      line-height: 1;
+    }
+
+    .big-stat-label {
+      font-size: clamp(14px, 1.35vw, 19px);
+      font-weight: 600;
+      margin-top: 0.35rem;
+    }
+
+    .bullet-list {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 0.65rem;
+      margin-top: 0.5rem;
+    }
+
+    .bullet-list li {
+      font-size: clamp(12px, 1.12vw, 15.5px);
+      line-height: 1.42;
+      padding-left: 1.15rem;
+      position: relative;
+    }
+
+    .bullet-list li::before {
+      content: "•";
+      position: absolute;
+      left: 0;
+      color: var(--teal);
+      font-weight: 700;
+    }
+
+    .slide-dark .bullet-list li { color: var(--text-light-muted); }
+    .slide-light .bullet-list li { color: var(--text-dark-muted); }
+
+    /* Slide 4: Split KPI + RAG vs Baseline table */
+    .split-42-58 {
+      display: grid;
+      grid-template-columns: 0.92fr 1.28fr;
+      gap: 2rem;
+      align-items: center;
+    }
+
+    .results-card {
+      background: var(--white);
+      border-radius: 16px;
+      padding: 1.35rem 1.5rem;
+      box-shadow: 0 4px 20px rgba(15, 27, 43, 0.06);
+    }
+
+    .slide-light table.results-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: clamp(12px, 1.15vw, 16px);
+    }
+
+    .slide-light table.results-table th,
+    .slide-light table.results-table td {
+      padding: 0.62rem 0.7rem;
+      border-bottom: 1px solid #E2E8F0;
+      text-align: right;
+    }
+    .slide-light table.results-table th:first-child,
+    .slide-light table.results-table td:first-child { text-align: left; }
+    .slide-light table.results-table th {
+      color: var(--text-dark-muted);
+      font-weight: 600;
+      font-size: 0.9em;
+    }
+    .slide-light table.results-table td.rag-val {
+      color: var(--teal);
+      font-weight: 700;
+    }
+    .slide-light table.results-table tr:last-child td { border-bottom: none; }
+
+    .pill-gain {
+      display: inline-block;
+      background: var(--teal-soft);
+      color: #0D7A6D;
+      font-weight: 700;
+      font-size: 0.85em;
+      padding: 0.15rem 0.5rem;
+      border-radius: 999px;
+    }
+
+    /* Navigation controls */
+    .nav-controls {
+      position: fixed;
+      bottom: 18px;
+      right: 24px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      background: rgba(15, 27, 43, 0.82);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      padding: 6px 12px;
+      border-radius: 999px;
+      z-index: 1000;
+      backdrop-filter: blur(8px);
+    }
+
+    .nav-btn {
+      background: transparent;
+      border: none;
+      color: #F5F2EB;
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      cursor: pointer;
+      font-size: 15px;
+      display: grid;
+      place-items: center;
+    }
+
+    .nav-btn:hover { background: rgba(255, 255, 255, 0.14); }
+    .slide-counter { color: #CBD5E1; font-size: 13px; font-weight: 600; min-width: 38px; text-align: center; }
+
+    /* Print / Save to PDF: one 16:9 slide per page */
+    @media print {
+      @page { size: 13.333in 7.5in; margin: 0; }
+      body { background: none; overflow: visible; display: block; height: auto; width: auto; }
+      .progress-bar, .nav-controls { display: none !important; }
+      .slide-deck { width: 13.333in; height: auto; box-shadow: none; overflow: visible; }
+      .slide {
+        position: relative;
+        width: 13.333in;
+        height: 7.5in;
+        opacity: 1 !important;
+        visibility: visible !important;
+        page-break-after: always;
+        break-after: page;
+        -webkit-print-color-adjust: exact;
+        print-color-adjust: exact;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="progress-bar" id="progressBar"></div>
+
+  <div class="slide-deck">
+
+    <!-- ==================== SLIDE 1 ==================== -->
+    <section class="slide slide-dark active">
+      <div>
+        <div class="kicker">RETRIEVAL · EMBEDDING MODEL</div>
+        <h1>Why we chose all-MiniLM-L6-v2</h1>
+        <p class="subtitle">Fast semantic search on CPU that fits inside our Docker image and leaves the latency budget for generation.</p>
+      </div>
+
+      <div class="slide-body">
+        <div class="cards-4">
+          <div class="dark-card">
+            <div class="card-label">Compact Vectors</div>
+            <div class="card-metric">384 dims</div>
+            <div class="card-desc">Half the size of 768-d models (<code>mpnet</code> / <code>bge-base</code>), keeping the 27,310-vector index at ~40 MB.</div>
+          </div>
+
+          <div class="dark-card">
+            <div class="card-label">CPU-First Speed</div>
+            <div class="card-metric">~16 ms</div>
+            <div class="card-desc">22.7M parameters (~90 MB). Median query encode + FAISS search is &lt;1% of our 3 s total target.</div>
+          </div>
+
+          <div class="dark-card">
+            <div class="card-label">Semantic Match</div>
+            <div class="card-metric">1B+ pairs</div>
+            <div class="card-desc">Trained for sentence similarity—handles typos, slang, and rephrased customer requests cleanly.</div>
+          </div>
+
+          <div class="dark-card">
+            <div class="card-label">Refusal Margin</div>
+            <div class="card-metric">0.77 avg</div>
+            <div class="card-desc">In-scope queries average 0.77 top-1 cosine similarity, giving a wide margin above the 0.40 refusal cutoff.</div>
+          </div>
+        </div>
+
+        <div class="highlight-strip">
+          <span><strong>Model:</strong> <code>sentence-transformers/all-MiniLM-L6-v2</code></span>
+          <span><strong>Runtime:</strong> Lazy-loaded once &amp; cached in memory (no GPU required)</span>
+          <span><strong>Contract:</strong> <code>retrieve(query, k) → list[RetrievedChunk]</code></span>
+        </div>
+      </div>
+
+      <div class="slide-footer">
+        <span>Customer Support RAG Chatbot · Retrieval</span>
+        <span>BoRHoM · Slide 1 / 4</span>
+      </div>
+    </section>
+
+    <!-- ==================== SLIDE 2 ==================== -->
+    <section class="slide slide-light">
+      <div>
+        <div class="kicker">RETRIEVAL · FAISS INDEX ARCHITECTURE</div>
+        <h1>Exact cosine search over 27,310 chunks</h1>
+        <p class="subtitle">Prebuilt once, committed to the repo, and served from memory with zero rebuild at API startup.</p>
+      </div>
+
+      <div class="slide-body">
+        <div class="pipeline">
+          <div class="pipe-box">
+            <div class="pipe-title">chunks.jsonl</div>
+            <div class="pipe-sub">27,310 Bitext chunks<br>(300w / 50w overlap)</div>
+          </div>
+          <div class="pipe-arrow">→</div>
+          <div class="pipe-box">
+            <div class="pipe-title">MiniLM Encode</div>
+            <div class="pipe-sub">384-d float32<br>embeddings</div>
+          </div>
+          <div class="pipe-arrow">→</div>
+          <div class="pipe-box">
+            <div class="pipe-title">L2 Normalize</div>
+            <div class="pipe-sub">Unit vectors<br>‖v‖₂ = 1</div>
+          </div>
+          <div class="pipe-arrow">→</div>
+          <div class="pipe-box accent">
+            <div class="pipe-title">IndexFlatIP</div>
+            <div class="pipe-sub">Exact cosine<br>u · v = cos(θ)</div>
+          </div>
+          <div class="pipe-arrow">→</div>
+          <div class="pipe-box">
+            <div class="pipe-title">Top-k Chunks</div>
+            <div class="pipe-sub">Aligned via<br>chunks_meta.json</div>
+          </div>
+        </div>
+
+        <div class="cards-3">
+          <div class="light-card">
+            <div class="card-label">Prebuilt Artifacts</div>
+            <div class="card-title">40 MB index on disk</div>
+            <div class="card-desc"><code>chunks.faiss</code> (27,310 × 384) and <code>chunks_meta.json</code> are committed to git and copied into Docker. Loads in ~418 ms once, then stays cached.</div>
+          </div>
+
+          <div class="light-card">
+            <div class="card-label">Why IndexFlatIP</div>
+            <div class="card-title">100% exact, deterministic</div>
+            <div class="card-desc">At 27K vectors, exact flat search takes only ~16 ms on CPU—no IVF/PQ approximation error and no training step required.</div>
+          </div>
+
+          <div class="light-card">
+            <div class="card-label">CLI &amp; Automation</div>
+            <div class="card-title">One command rebuild</div>
+            <div class="card-desc"><code>python -m src.retrieval --build</code> rebuilds the index; <code>refresh_embeddings.py</code> triggers it automatically whenever the SHA-256 hash changes.</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="slide-footer">
+        <span>Customer Support RAG Chatbot · Retrieval</span>
+        <span>BoRHoM · Slide 2 / 4</span>
+      </div>
+    </section>
+
+    <!-- ==================== SLIDE 3 ==================== -->
+    <section class="slide slide-dark">
+      <div>
+        <div class="kicker">EXPERIMENTS · CHUNK SIZE &amp; TOP-K</div>
+        <h1>Tuning chunk size and k for recall &amp; speed</h1>
+        <p class="subtitle">Results from <code>notebooks/02_retrieval_experiments.ipynb</code> and the production Bitext latency trade-off.</p>
+      </div>
+
+      <div class="slide-body">
+        <div class="split-60-40">
+          <div class="chart-card">
+            <div class="chart-wrap">
+              <canvas id="chunkChart"></canvas>
+            </div>
+            <table class="compact-table">
+              <thead>
+                <tr>
+                  <th>Chunk size</th>
+                  <th>Overlap</th>
+                  <th>Chunks</th>
+                  <th>Recall@1</th>
+                  <th>Recall@3</th>
+                  <th>Recall@5</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>10 words</td><td>2</td><td>82</td><td>0.353</td><td>0.824</td><td>0.824</td>
+                </tr>
+                <tr>
+                  <td>20 words</td><td>5</td><td>45</td><td>0.706</td><td>1.000</td><td>1.000</td>
+                </tr>
+                <tr class="row-hi">
+                  <td>40 words</td><td>10</td><td>24</td><td>1.000</td><td>1.000</td><td>1.000</td>
+                </tr>
+                <tr class="row-hi">
+                  <td>70 words</td><td>17</td><td>15</td><td>1.000</td><td>1.000</td><td>1.000</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div class="callout-stack">
+            <div>
+              <div class="big-stat">k = 4 → 2</div>
+              <div class="big-stat-label">7–9 s cut down to ~3 s on CPU</div>
+            </div>
+
+            <ul class="bullet-list">
+              <li><strong>Small chunks break context:</strong> At 10 words, answers split across fragments and Recall@1 drops to 0.353.</li>
+              <li><strong>Full Q&amp;A chunks win:</strong> Keeping complete support answers (300 words, 50-word overlap on Bitext) maximizes top-1 accuracy.</li>
+              <li><strong>Why k = 2 in production:</strong> On the 50 held-out Bitext questions, Recall@1 through Recall@5 are all flat at <strong>0.96</strong>.</li>
+              <li><strong>Shorter prompt = faster LLM:</strong> Passing 2 chunks instead of 4 preserves 0.96 recall while more than halving CPU generation latency.</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+
+      <div class="slide-footer">
+        <span>Customer Support RAG Chatbot · Retrieval</span>
+        <span>BoRHoM · Slide 3 / 4</span>
+      </div>
+    </section>
+
+    <!-- ==================== SLIDE 4 ==================== -->
+    <section class="slide slide-light">
+      <div>
+        <div class="kicker">EVALUATION · 50 HELD-OUT QUESTIONS, K = 2</div>
+        <h1>0.96 Recall@2 powers 2.9× higher ROUGE-1</h1>
+        <p class="subtitle">Intent-based recall with zero data leakage, measured against a fair plain-LLM baseline.</p>
+      </div>
+
+      <div class="slide-body">
+        <div class="split-42-58">
+          <div>
+            <div class="big-stat">0.96</div>
+            <div class="big-stat-label" style="color: var(--text-dark);">Recall@2 (48 / 50 intents matched)</div>
+            <ul class="bullet-list" style="margin-top: 1.1rem;">
+              <li><strong>Zero leakage:</strong> Each test question's own record is excluded before retrieval.</li>
+              <li><strong>Intent-based check:</strong> Every Bitext chunk shares one source, so hits require matching the gold customer intent.</li>
+              <li><strong>16.2 ms median retrieval:</strong> Almost all of the ~3 s latency comes from CPU text generation.</li>
+              <li><strong>Grounded quality jump:</strong> Finding the right record first lifts ROUGE-1 by 2.9× and ROUGE-2 by 5.7×.</li>
+            </ul>
+          </div>
+
+          <div class="results-card">
+            <table class="results-table">
+              <thead>
+                <tr>
+                  <th>Metric (50 questions, k = 2)</th>
+                  <th>RAG</th>
+                  <th>Fair Baseline</th>
+                  <th>Gain</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><strong>ROUGE-1</strong></td>
+                  <td class="rag-val">0.292</td>
+                  <td>0.102</td>
+                  <td><span class="pill-gain">2.9×</span></td>
+                </tr>
+                <tr>
+                  <td><strong>ROUGE-2</strong></td>
+                  <td class="rag-val">0.129</td>
+                  <td>0.023</td>
+                  <td><span class="pill-gain">5.7×</span></td>
+                </tr>
+                <tr>
+                  <td><strong>ROUGE-L</strong></td>
+                  <td class="rag-val">0.215</td>
+                  <td>0.079</td>
+                  <td><span class="pill-gain">2.7×</span></td>
+                </tr>
+                <tr>
+                  <td><strong>BLEU</strong></td>
+                  <td class="rag-val">1.45</td>
+                  <td>0.00</td>
+                  <td><span class="pill-gain">+1.45</span></td>
+                </tr>
+                <tr>
+                  <td><strong>Retrieval Recall@2</strong></td>
+                  <td class="rag-val">0.96</td>
+                  <td>n/a</td>
+                  <td><span class="pill-gain">48 / 50</span></td>
+                </tr>
+                <tr>
+                  <td><strong>Median latency (CPU)</strong></td>
+                  <td>~3.3 s</td>
+                  <td>0.9 s</td>
+                  <td>+2.4 s</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <div class="slide-footer">
+        <span>Customer Support RAG Chatbot · Retrieval</span>
+        <span>BoRHoM · Slide 4 / 4</span>
+      </div>
+    </section>
+
+  </div>
+
+  <div class="nav-controls">
+    <button class="nav-btn" onclick="prevSlide()" aria-label="Previous slide">←</button>
+    <span class="slide-counter"><span id="current">1</span> / <span id="total">4</span></span>
+    <button class="nav-btn" onclick="nextSlide()" aria-label="Next slide">→</button>
+  </div>
+
+  <script>
+    let current = 1;
+    const slides = document.querySelectorAll('.slide');
+    const total = slides.length;
+    document.getElementById('total').textContent = total;
+
+    function showSlide(n) {
+      if (n < 1) n = 1;
+      if (n > total) n = total;
+      current = n;
+      slides.forEach((s, i) => s.classList.toggle('active', i === n - 1));
+      document.getElementById('current').textContent = n;
+      document.getElementById('progressBar').style.width = (n / total * 100) + '%';
+    }
+
+    function nextSlide() { showSlide(current + 1); }
+    function prevSlide() { showSlide(current - 1); }
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowRight' || e.key === ' ' || e.key === 'PageDown') { e.preventDefault(); nextSlide(); }
+      if (e.key === 'ArrowLeft' || e.key === 'PageUp') { e.preventDefault(); prevSlide(); }
+    });
+
+    document.addEventListener('click', (e) => {
+      if (!e.target.closest('.nav-controls')) nextSlide();
+    });
+
+    showSlide(1);
+
+    // Chart.js: Chunk size vs Recall@K (from 02_retrieval_experiments.ipynb)
+    const ctx = document.getElementById('chunkChart');
+    if (ctx && typeof Chart !== 'undefined') {
+      new Chart(ctx, {
+        type: 'bar',
+        data: {
+          labels: ['10 words', '20 words', '40 words', '70 words'],
+          datasets: [
+            {
+              label: 'Recall@1',
+              data: [0.3529, 0.7059, 1.0, 1.0],
+              backgroundColor: '#E09F3E',
+              borderRadius: 5,
+            },
+            {
+              label: 'Recall@3',
+              data: [0.8235, 1.0, 1.0, 1.0],
+              backgroundColor: '#14A08F',
+              borderRadius: 5,
+            },
+            {
+              label: 'Recall@5',
+              data: [0.8235, 1.0, 1.0, 1.0],
+              backgroundColor: '#64748B',
+              borderRadius: 5,
+            }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          animation: false,
+          plugins: {
+            legend: {
+              position: 'top',
+              labels: { color: '#CBD5E1', boxWidth: 12, font: { size: 11, family: 'Inter' } }
+            }
+          },
+          scales: {
+            x: {
+              grid: { display: false },
+              ticks: { color: '#CBD5E1', font: { size: 11, family: 'Inter' } }
+            },
+            y: {
+              min: 0,
+              max: 1.08,
+              grid: { color: 'rgba(255,255,255,0.08)' },
+              ticks: { color: '#9FB0C7', stepSize: 0.25, font: { size: 11 } }
+            }
+          }
+        }
+      });
+    }
+  </script>
+</body>
+</html>
