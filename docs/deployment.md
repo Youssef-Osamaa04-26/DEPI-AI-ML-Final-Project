@@ -72,7 +72,7 @@ Invoke-RestMethod -Method Post -Uri http://localhost:8000/ask -Headers @{"X-API-
 |---|---|
 | `GET /health` | 200 `{"status":"ok"}` |
 | `/ask` without key, or with a wrong key | 401 `{"detail":"Invalid or missing API key"}` |
-| `/ask` with the key | 200 with `answer`, `sources`, `latency_ms`, and header `x-pipeline: mock` |
+| `/ask` with the key | 200 with `answer`, `sources`, `latency_ms`, and header `x-pipeline: real` |
 | `/ask` with a blank question (or `k` = 0) | 422 |
 | `/feedback` with the key | 200 `{"status":"ok"}` |
 
@@ -183,12 +183,68 @@ Time-box Azure to about 45 minutes. If `/health` is not green by then, switch to
 
 ## 8. When the real pipeline is merged
 
-1. Merge Youssef's and BoRHoM's PRs (`src/generation.py`, `src/retrieval.py`, `data/processed/chunks.jsonl`). The API needs no code change: with `PIPELINE=auto` it picks up the real `answer()`.
-2. Uncomment the ML lines in `requirements-api.txt` and match them to what those two files import.
-3. Build the FAISS index locally first (`python -m src.retrieval --build`). The index files are git-ignored but `.dockerignore` does not exclude them, so `docker build` copies them into the image.
-4. Pre-download the Hugging Face models during the build (add a `RUN python -c "..."` line that loads each model once), so a restart does not download them again.
-5. Run locally and check for the header `x-pipeline: real`, then rebuild, push a new tag, update the web app, scale the plan (`az appservice plan update --name $PLAN --resource-group $RG --sku B2`, or B3), and set `WEBSITES_CONTAINER_START_TIME_LIMIT=1800`.
-6. Compare the logged latency with the proposal target (under 3 seconds per query).
+## 8. Real RAG Pipeline – Current Status
+
+The real RAG pipeline has been integrated into the API.
+
+The API uses `src/generation.py` to generate answers and `src/retrieval.py` to retrieve relevant knowledge-base chunks.
+
+### Dependencies
+
+The API dependencies in `requirements-api.txt` include:
+
+- FastAPI and Uvicorn
+- NumPy
+- CPU-only PyTorch
+- Transformers
+- Sentence Transformers
+- FAISS CPU
+
+### Docker Build and Run
+
+Build the image from the project root:
+
+```bash
+docker build --no-cache -f docker/Dockerfile -t depi-rag-api .
+```
+
+Run the container:
+
+```bash
+docker run -d --name depi-rag-container -p 8000:8000 --env-file .env depi-rag-api
+```
+
+Check the container:
+
+```bash
+docker ps
+docker logs --tail 100 depi-rag-container
+```
+
+### Verification
+
+The following tests were successfully executed against the local Docker API:
+
+| Test | Expected / Observed Result |
+|---|---|
+| `GET /health` | HTTP 200 |
+| Customer question: "How do I cancel my order?" | HTTP 200 with a relevant generated answer |
+| Retrieved sources | Two relevant chunks |
+| Top retrieval score | 0.814 |
+| Unrelated question: "who won the world cup?" | Refusal: "I don't know based on the available information." |
+| Top retrieval score for unrelated question | 0.1444 |
+| Minimum retrieval threshold | 0.40 |
+
+These tests demonstrate that the real retrieval and generation pipeline works locally and refuses questions when the retrieved information is insufficient.
+
+### Important Deployment Notes
+
+- The first request can be slow because the container may need to download and load the Hugging Face models.
+- Subsequent requests are faster after model loading and caching.
+- The Docker image should include the real model dependencies and the processed knowledge-base/index files.
+- The API uses one Uvicorn worker to avoid loading multiple copies of the ML models into memory.
+- Azure deployment must be verified separately. Successful local Docker execution does not mean the application is already deployed to Azure.
+
 
 ## 9. Screenshots for the slides
 
