@@ -28,6 +28,9 @@ if "messages" not in st.session_state:
 def show_sources(sources):
     if not sources:
         return
+    if max(x.get('score', 0) for x in sources) < 0.40:
+        st.caption('No relevant source found.')
+        return
     with st.expander(f"Sources ({len(sources)})"):
         for s in sources:
             st.markdown(f"**{s.get('chunk_id', '?')}** · similarity {s.get('score', 0):.2f}")
